@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Release Notes Dashboard</title>
+    <meta name="description" content="A gorgeous dashboard to track, search, and toot Google BigQuery release notes.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom Style Sheet -->
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- HEADER -->
+        <header class="app-header">
+            <div class="header-logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-database"></i>
+                </div>
+                <div class="logo-text">
+                    <h1>BigQuery Releases</h1>
+                    <span class="logo-tagline">Feeds Tracker & Mastodon Poster</span>
+                </div>
+            </div>
+            
+            <div class="header-actions">
+                <div class="cache-status" id="cache-status-container">
+                    <span class="pulse-dot"></span>
+                    <span id="cache-time-text">Checking cache...</span>
+                </div>
+                
+                <button id="btn-refresh" class="btn btn-primary" title="Refresh Release Notes">
+                    <i class="fa-solid fa-arrows-rotate" id="refresh-icon"></i>
+                    <span>Refresh</span>
+                </button>
+                
+                <button id="btn-mastodon-config" class="btn btn-secondary" title="Mastodon Credentials Settings">
+                    <i class="fa-brands fa-mastodon"></i>
+                    <span class="btn-text">Mastodon Link</span>
+                    <span class="indicator-dot disconnected" id="mastodon-connection-indicator"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- MAIN LAYOUT -->
+        <div class="app-body">
+            <!-- SIDEBAR: DATES LIST -->
+            <aside class="sidebar" aria-label="Release dates list">
+                <div class="sidebar-header">
+                    <h2>Release Calendar</h2>
+                    <span class="badge" id="entries-count-badge">0 Dates</span>
+                </div>
+                
+                <!-- Search bar within dates -->
+                <div class="search-container">
+                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                    <input type="text" id="search-input" placeholder="Search updates..." aria-label="Search release notes">
+                </div>
+
+                <div class="sidebar-content" id="dates-list-container">
+                    <!-- Date list items will be injected here via JavaScript -->
+                    <div class="sidebar-loader">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        <p>Loading dates...</p>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- MAIN DETAIL PANEL -->
+            <main class="main-content" aria-label="Release details">
+                <!-- Welcome/Empty State -->
+                <div id="empty-state" class="empty-state">
+                    <div class="empty-icon">
+                        <i class="fa-solid fa-newspaper"></i>
+                    </div>
+                    <h2>BigQuery Release Notes</h2>
+                    <p>Select a release date from the sidebar to inspect detailed updates, filter changes, and toot details directly to Mastodon.</p>
+                </div>
+
+                <!-- Notes Content Display -->
+                <div id="details-panel" class="details-panel hidden">
+                    <div class="details-header">
+                        <div class="details-title-area">
+                            <h2 id="selected-date-title">June 25, 2026</h2>
+                            <div class="details-meta">
+                                <span class="update-count-pill" id="selected-update-count">2 Updates</span>
+                                <a id="selected-source-link" href="#" target="_blank" rel="noopener noreferrer" class="source-link">
+                                    <i class="fa-solid fa-external-link"></i> Google Docs Source
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="details-updates" id="updates-cards-container">
+                        <!-- Update cards will be injected here via JS -->
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL: MASTODON SETUP -->
+    <div id="modal-mastodon-setup" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-setup-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modal-setup-title">
+                    <i class="fa-brands fa-mastodon"></i> Mastodon Account Settings
+                </h3>
+                <button class="modal-close-btn" id="btn-close-setup" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-description">
+                    Connect your Mastodon account to enable posting updates directly from this dashboard. Token is saved only in your local browser storage.
+                </p>
+                
+                <!-- Status Box -->
+                <div id="mastodon-setup-status" class="status-box disconnected">
+                    <i class="fa-solid fa-circle-info status-icon"></i>
+                    <div class="status-details">
+                        <span class="status-title">Status: Disconnected</span>
+                        <p class="status-desc">Provide an instance URL and access token to post directly.</p>
+                    </div>
+                </div>
+
+                <form id="mastodon-setup-form" onsubmit="event.preventDefault();">
+                    <div class="form-group">
+                        <label for="mastodon-instance">Mastodon Instance Domain</label>
+                        <div class="input-with-icon">
+                            <i class="fa-solid fa-globe input-icon"></i>
+                            <input type="text" id="mastodon-instance" placeholder="e.g., mastodon.social" required autocomplete="off">
+                        </div>
+                        <small class="form-help">Enter the domain of the Mastodon server where you have your account.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mastodon-token">Access Token (API Key)</label>
+                        <div class="input-with-icon">
+                            <i class="fa-solid fa-key input-icon"></i>
+                            <input type="password" id="mastodon-token" placeholder="Your account integration token..." autocomplete="off">
+                            <button type="button" id="btn-toggle-token-visibility" class="btn-input-action" aria-label="Toggle token visibility">
+                                <i class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
+                        <small class="form-help">
+                            Generate this token in your Mastodon instance under <strong>Settings &gt; Development &gt; New Application</strong> with <code>write:statuses</code> scope.
+                        </small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btn-verify-mastodon" class="btn btn-secondary">
+                    <i class="fa-solid fa-circle-check"></i> Verify & Link
+                </button>
+                <button type="button" id="btn-save-mastodon" class="btn btn-primary" disabled>
+                    <i class="fa-solid fa-floppy-disk"></i> Save Setup
+                </button>
+                <button type="button" id="btn-disconnect-mastodon" class="btn btn-danger hidden">
+                    <i class="fa-solid fa-link-slash"></i> Disconnect
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: TOOT COMPOSER -->
+    <div id="modal-toot-composer" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-toot-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modal-toot-title">
+                    <i class="fa-brands fa-mastodon"></i> Compose Toot
+                </h3>
+                <button class="modal-close-btn" id="btn-close-toot" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="composer-profile" id="composer-profile-section">
+                    <img src="/static/css/avatar-fallback.png" alt="User Avatar" class="profile-avatar" id="composer-avatar" onerror="this.src='https://placehold.co/40x40/5c35b4/ffffff?text=M'">
+                    <div class="profile-info">
+                        <span class="profile-name" id="composer-display-name">Anonymous Mastodon User</span>
+                        <span class="profile-handle" id="composer-handle">@not_linked</span>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="toot-status-textarea">Draft Status Update</label>
+                    <textarea id="toot-status-textarea" rows="7" placeholder="What's happening?"></textarea>
+                    <div class="textarea-footer">
+                        <span class="char-counter" id="char-counter">0 / 500</span>
+                    </div>
+                </div>
+
+                <!-- Alert for status messages -->
+                <div id="toot-alert" class="alert hidden">
+                    <i class="fa-solid fa-circle-exclamation alert-icon"></i>
+                    <span class="alert-message">Error tooting.</span>
+                </div>
+            </div>
+            <div class="modal-footer justify-between">
+                <!-- Share via link is always a fallback if they don't want direct API posting -->
+                <button type="button" id="btn-web-share" class="btn btn-secondary" title="Open share composer in a new browser tab without token">
+                    <i class="fa-solid fa-share-from-square"></i> Share via Link
+                </button>
+                
+                <div class="footer-actions">
+                    <button type="button" id="btn-cancel-toot" class="btn btn-secondary">Cancel</button>
+                    <button type="button" id="btn-submit-toot" class="btn btn-primary">
+                        <i class="fa-solid fa-paper-plane" id="toot-submit-icon"></i> 
+                        <span id="toot-submit-text">Toot Now</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Import -->
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
